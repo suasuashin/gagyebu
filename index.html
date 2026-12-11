@@ -159,7 +159,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .cat .bar i{background:linear-gradient(90deg,#c9b6f5,#9a7fe0)}
 </style>
 <div class="sec-h" id="secCats"><h2>분류별 지출</h2></div>
-<section class="panel cats" id="cats" aria-label="분류별 지출"></section>
+<section class="grps" id="cats" aria-label="분류별 지출"></section>
 
 <style>
 .log{padding:4px 0}
@@ -260,6 +260,25 @@ body{background-image:radial-gradient(color-mix(in srgb,var(--berry) 11%,transpa
 .acts button{border:2px solid var(--edge);color:var(--ink);padding:11px}
 .acts .go{background:linear-gradient(180deg,color-mix(in srgb,var(--berry) 38%,#fff),color-mix(in srgb,var(--berry) 88%,#fff));color:#4b3243}
 .acts .del{border-color:color-mix(in srgb,#e0584a 55%,var(--field))}
+.sum{grid-template-columns:122px 1fr;gap:12px}
+.sum .slot{height:122px}
+.sum dd{font-size:17.5px}
+.mainb .pill{font-size:13.5px;padding:0 9px}
+.cards>.card{display:grid;grid-template-rows:1fr 1fr}
+.card .slot{min-height:0;height:100%}
+.card .body{padding:5px 10px 6px;gap:3px;justify-content:center;min-height:0;overflow:hidden}
+.card .nm{font-size:13px;line-height:1.35}
+.card .amt{font-size:17px;line-height:1.2}
+.card .bar{height:8px;flex:none}
+.card .left{font-size:11.5px;line-height:1.3}
+.bill{grid-template-columns:1fr auto auto;padding:10px 12px 10px 14px}
+.bill .info{order:1}.bill .amt{order:2;font-size:16px}.bill .check{order:3}
+.check,.check.on{width:auto;height:auto;border-radius:999px;border:2px solid color-mix(in srgb,var(--edge) 45%,var(--panel));background:var(--field);color:var(--muted);font-family:var(--display);font-size:12.5px;line-height:1.5;padding:1px 10px;min-width:68px}
+.check.on{border-color:var(--edge);background:linear-gradient(180deg,color-mix(in srgb,var(--berry) 14%,var(--mix)),color-mix(in srgb,var(--berry) 42%,var(--mix)));color:var(--ink)}
+.bill.paid .info b{color:var(--ink);text-decoration:none}
+.bill.paid .amt{color:var(--muted);text-decoration:none}
+.grp .tx{border-top:1.5px dashed color-mix(in srgb,var(--edge) 28%,var(--panel));padding:9px 14px}
+.grp-h{grid-template-columns:76px 1fr auto}
 </style>
 <button class="fab" id="addTx">＋ 지출 기록</button>
 <div class="dim" id="dim"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -433,7 +452,7 @@ function render(){
     var rows="",tot=0,pd=0,bs=v.bills.filter(function(b){return grpOf(b,gl)===g.id}).sort(function(a,b){return(a.day||99)-(b.day||99)}),sl=grpSlot(g.id);
     bs.forEach(function(b){
       var s=mb[b.id]||{},amt=s.amt!=null?s.amt:b.amount;tot+=amt||0;if(s.paid)pd++;
-      rows+='<div class="bill'+(s.paid?' paid':'')+'"><button class="check'+(s.paid?' on':'')+'" data-pay="'+esc(b.id)+'" aria-pressed="'+(!!s.paid)+'" aria-label="'+esc(b.name)+' 납부 표시">✓</button>'+
+      rows+='<div class="bill'+(s.paid?' paid':'')+'"><button class="check'+(s.paid?' on':'')+'" data-pay="'+esc(b.id)+'" aria-pressed="'+(!!s.paid)+'" aria-label="'+esc(b.name)+' 납부 표시">'+(s.paid?'납부 완료':'납부 전')+'</button>'+
         '<button class="info" data-bill="'+esc(b.id)+'"><b>'+esc(b.name)+'</b><small>'+(b.day?'매달 '+esc(b.day)+'일':'날짜 없음')+(s.amt!=null?' · 이번 달 금액':'')+'</small></button>'+
         '<span class="amt num">'+won(amt)+'</span></div>';
     });
@@ -443,10 +462,6 @@ function render(){
   });
   $("bills").innerHTML=h;
   $("billCount").textContent=v.bills.length?paid+"/"+v.bills.length+" 납부":"";
-
-  var by={};items.forEach(function(t){by[t.cat||"기타"]=(by[t.cat||"기타"]||0)+(t.amt||0)});
-  var ks=Object.keys(by).sort(function(a,b){return by[b]-by[a]}),max=ks.length?by[ks[0]]:0;
-  $("cats").innerHTML=ks.map(function(k){return'<div class="cat"><span>'+esc(k)+'</span><span class="num">'+won(by[k])+'</span></div>'}).join("")||'<div class="empty">이번 달 기록이 아직 없어요.</div>';
 
   var names={};v.cards.forEach(function(c){names[c.id]=c.name});
   var bnames={};bl.forEach(function(b){bnames[b.id]=b.name});
@@ -458,13 +473,22 @@ function render(){
   $("log").innerHTML=h||'<div class="empty">아래 버튼으로 첫 지출을 기록해요.</div>';
   $("logCount").textContent=items.length?items.length+"건":"";
 
-  document.querySelectorAll(".slot[data-slot]").forEach(function(el){if(!el.closest("#cards,#buds,#bills"))el.innerHTML=slotInner(el.dataset.slot)});
+  var by={};items.forEach(function(t){by[t.cat||"기타"]=(by[t.cat||"기타"]||0)+(t.amt||0)});
+  h="";Object.keys(by).sort(function(a,b){return by[b]-by[a]}).forEach(function(k){
+    var ts=sorted.filter(function(t){return(t.cat||"기타")===k}),sl="cat_"+k,open=!fold[k];
+    h+='<article class="panel grp"><div class="grp-h"><button class="slot" data-slot="'+esc(sl)+'" aria-label="'+esc(k)+' 사진 넣기">'+slotInner(sl)+'</button>'+
+      '<button class="ttl" data-fold="'+esc(k)+'" aria-expanded="'+open+'"><b>'+esc(k)+(v.demo?' <span class="tag">예시</span>':'')+'</b><span class="num">'+won(by[k])+'</span><small>'+ts.length+'건 · '+(open?'접기':'펼치기')+'</small></button></div>'+
+      (open?ts.map(function(t){return'<button class="tx" data-tx="'+esc(t.id)+'"><span><b>'+esc(t.memo||k)+'</b><small>'+esc((t.d||"").slice(5).replace("-","월 "))+'일 · '+esc(names[t.pay]||PAYN[t.pay]||"카드")+'</small></span><span class="amt num">'+won(t.amt)+'</span></button>'}).join(""):'')+'</article>';
+  });
+  $("cats").innerHTML=h||'<div class="empty panel">이번 달 기록이 아직 없어요.</div>';
+
+  document.querySelectorAll(".slot[data-slot]").forEach(function(el){if(!el.closest("#cards,#buds,#bills,#cats"))el.innerHTML=slotInner(el.dataset.slot)});
   if(S.storage)note(v.demo?"지금 보이는 건 예시예요. 카드나 지출을 하나 추가하면 예시는 사라져요.":"");
 }
 function slotInner(slot){var d=S.images[slot];return(d&&/^data:image\//.test(d))?'<img alt="" src="'+esc(d)+'">':'<span>＋ 사진</span>'}
 
 /* ---------- sheets ---------- */
-var sheetState=null,sheetBud=null;
+var sheetState=null,sheetBud=null,fold={};
 function openSheet(html,state){sheetState=state||{};$("sheet").innerHTML=html;$("dim").classList.add("on");$("sheet").scrollTop=0;var f=$("sheet").querySelector("input,textarea,select");if(f&&!sheetState.noFocus)f.focus()}
 function closeSheet(){$("dim").classList.remove("on");$("sheet").innerHTML="";sheetState=null;applyLook()}
 function acts(del){return'<div class="acts">'+(del?'<button class="del" data-act="delete">삭제</button>':'')+'<button data-act="cancel">취소</button><button class="go" data-act="save">저장</button></div>'}
@@ -717,6 +741,7 @@ document.querySelector(".wrap").addEventListener("click",function(e){
   if(b.dataset.slot){if(demo&&/^(card|bud|grp)_/.test(b.dataset.slot))return toast(tip);return slotSheet(b.dataset.slot)}
   if(b.dataset.card){if(demo)return toast(tip);var c=S.cards.find(function(x){return x.id===b.dataset.card});if(c)cardSheet(c);return}
   if(b.dataset.bud){if(demo)return toast(tip);var bu=budList().find(function(x){return x.id===b.dataset.bud});if(bu)budSheet(bu);return}
+  if(b.dataset.fold){fold[b.dataset.fold]=!fold[b.dataset.fold];render();return}
   if(b.dataset.addbill){billSheet(null,b.dataset.addbill);return}
   if(b.dataset.grp){if(demo)return toast(tip);var gr=grpList().find(function(x){return x.id===b.dataset.grp});if(gr)grpSheet(gr);return}
   if(b.dataset.bill){if(demo)return toast(tip);var bl=S.bills.find(function(x){return x.id===b.dataset.bill});if(bl)billSheet(bl);return}
