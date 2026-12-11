@@ -282,6 +282,9 @@ body{background-image:radial-gradient(color-mix(in srgb,var(--berry) 11%,transpa
 .grp-h.cover{grid-template-columns:1fr auto;padding:12px 14px;min-height:88px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--berry) 7%,var(--panel)) 0 12px,color-mix(in srgb,var(--berry) 13%,var(--panel)) 12px 24px)}
 .grp-h.cover.has{background:linear-gradient(color-mix(in srgb,var(--panel) 58%,transparent),color-mix(in srgb,var(--panel) 58%,transparent)),var(--img) center/cover no-repeat}
 .grp-h.cover .ttl small{color:color-mix(in srgb,var(--ink) 70%,var(--panel))}
+.crop{position:relative;width:100%;overflow:hidden;border:2.5px solid var(--edge);border-radius:16px;touch-action:none;background:var(--line);cursor:grab;flex:none}
+.crop img{position:absolute;left:0;top:0;max-width:none;pointer-events:none;-webkit-user-select:none;user-select:none}
+#cropZoom{width:100%;accent-color:var(--berry);margin:0}
 .grp-h .side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .grp-h .pic{border:1.5px dashed color-mix(in srgb,var(--edge) 50%,var(--panel));background:color-mix(in srgb,var(--field) 80%,transparent);border-radius:999px;font-size:11.5px;padding:1px 9px;color:var(--ink)}
 </style>
@@ -482,8 +485,9 @@ function render(){
   var by={};items.forEach(function(t){by[t.cat||"기타"]=(by[t.cat||"기타"]||0)+(t.amt||0)});
   h="";Object.keys(by).sort(function(a,b){return by[b]-by[a]}).forEach(function(k){
     var ts=sorted.filter(function(t){return(t.cat||"기타")===k}),sl="cat_"+k,open=!fold[k];
-    h+='<article class="panel grp"><div class="grp-h"><button class="slot" data-slot="'+esc(sl)+'" aria-label="'+esc(k)+' 사진 넣기">'+slotInner(sl)+'</button>'+
-      '<button class="ttl" data-fold="'+esc(k)+'" aria-expanded="'+open+'"><b>'+esc(k)+(v.demo?' <span class="tag">예시</span>':'')+'</b><span class="num">'+won(by[k])+'</span><small>'+ts.length+'건 · '+(open?'접기':'펼치기')+'</small></button></div>'+
+    var ci=S.images[sl],chas=ci&&/^data:image\//.test(ci);
+    h+='<article class="panel grp"><div class="grp-h cover'+(chas?' has':'')+'"'+(chas?' style="--img:url(\''+esc(ci)+'\')"':'')+'>'+
+      '<button class="ttl" data-fold="'+esc(k)+'" aria-expanded="'+open+'"><b>'+esc(k)+(v.demo?' <span class="tag">예시</span>':'')+'</b><span class="num">'+won(by[k])+'</span><small>'+ts.length+'건 · '+(open?'접기':'펼치기')+'</small></button><span class="side"><button class="pic" data-slot="'+esc(sl)+'">'+(chas?'사진 바꾸기':'＋ 배경 사진')+'</button></span></div>'+
       (open?ts.map(function(t){return'<button class="tx" data-tx="'+esc(t.id)+'"><span><b>'+esc(t.memo||k)+'</b><small>'+esc((t.d||"").slice(5).replace("-","월 "))+'일 · '+esc(names[t.pay]||PAYN[t.pay]||"카드")+'</small></span><span class="amt num">'+won(t.amt)+'</span></button>'}).join(""):'')+'</article>';
   });
   $("cats").innerHTML=h||'<div class="empty panel">이번 달 기록이 아직 없어요.</div>';
@@ -496,7 +500,7 @@ function slotInner(slot){var d=S.images[slot];return(d&&/^data:image\//.test(d))
 /* ---------- sheets ---------- */
 var sheetState=null,sheetBud=null,fold={};
 function openSheet(html,state){sheetState=state||{};$("sheet").innerHTML=html;$("dim").classList.add("on");$("sheet").scrollTop=0;var f=$("sheet").querySelector("input,textarea,select");if(f&&!sheetState.noFocus)f.focus()}
-function closeSheet(){$("dim").classList.remove("on");$("sheet").innerHTML="";sheetState=null;applyLook()}
+function closeSheet(){if(sheetState&&sheetState.url)URL.revokeObjectURL(sheetState.url);$("dim").classList.remove("on");$("sheet").innerHTML="";sheetState=null;applyLook()}
 function acts(del){return'<div class="acts">'+(del?'<button class="del" data-act="delete">삭제</button>':'')+'<button data-act="cancel">취소</button><button class="go" data-act="save">저장</button></div>'}
 
 function cardSheet(c){
@@ -626,6 +630,14 @@ async function sheetAct(act){
     return toast("채웠어요. 확인하고 저장하세요.");
   }
   if(!ready())return;
+  if(st.type==="crop"&&act==="save"){
+    var sc=st.base*st.z,sw=st.w/sc,sh=st.h/sc,ow=Math.max(1,Math.round(Math.min(sw,st.ar>=2?1200:900))),cv=document.createElement("canvas");
+    cv.width=ow;cv.height=Math.max(1,Math.round(ow/st.ar));
+    try{cv.getContext("2d").drawImage(st.img,-st.tx/sc,-st.ty/sc,sw,sh,0,0,cv.width,cv.height);
+      var cd=cv.toDataURL("image/jpeg",.85),csl=st.slot;closeSheet();S.images[csl]=cd;render();put("img:"+csl,cd)}
+    catch(e){closeSheet();toast("이 사진은 넣지 못했어요. 다른 사진으로 해 보세요.")}
+    return;
+  }
   if(st.type==="card"){
     if(act==="delete"){S.cards=S.cards.filter(function(c){return c.id!==st.id});closeSheet();saveCfg();render();return}
     var name=$("cName").value.trim(),target=num($("cTarget").value);
@@ -689,6 +701,38 @@ async function sheetAct(act){
 }
 
 /* ---------- photo slots ---------- */
+function slotAR(slot){return slot==="hero"?1:/^(card|bud)_/.test(slot)?2:4}
+function cropSheet(file,slot){
+  var url=URL.createObjectURL(file),img=new Image();
+  img.onload=function(){
+    var ar=slotAR(slot);
+    openSheet('<h3 id="sheetTitle">사진 자르기</h3><p class="hint">사진을 끌어서 위치를 맞추고, 아래 막대나 두 손가락으로 크기를 조절해요. 테두리 안이 그대로 들어가요.</p>'+
+      '<div class="crop" id="cropBox" style="aspect-ratio:'+ar+'"><img id="cropImg" alt="" draggable="false" src="'+url+'"></div>'+
+      '<input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1" aria-label="확대">'+
+      '<div class="acts"><button data-act="cancel">취소</button><button class="go" data-act="save">이대로 넣기</button></div>',
+      {type:"crop",slot:slot,img:img,url:url,ar:ar,z:1,tx:0,ty:0,noFocus:true});
+    initCrop();
+  };
+  img.onerror=function(){URL.revokeObjectURL(url);toast("이 사진은 넣지 못했어요. 다른 사진으로 해 보세요.")};
+  img.src=url;
+}
+function initCrop(){
+  var st=sheetState,box=$("cropBox"),el=$("cropImg"),zr=$("cropZoom"),pts={},pd=1,pz=1;
+  var w=box.clientWidth,h=box.clientHeight,iw=st.img.naturalWidth,ih=st.img.naturalHeight,base=Math.max(w/iw,h/ih);
+  st.w=w;st.h=h;st.base=base;st.tx=(w-iw*base)/2;st.ty=(h-ih*base)/2;
+  function draw(){var sc=st.base*st.z;st.tx=Math.min(0,Math.max(w-iw*sc,st.tx));st.ty=Math.min(0,Math.max(h-ih*sc,st.ty));
+    el.style.width=iw*sc+"px";el.style.height=ih*sc+"px";el.style.transform="translate("+st.tx+"px,"+st.ty+"px)"}
+  function zoom(z){z=Math.min(4,Math.max(1,z));var o=st.base*st.z,n=st.base*z,cx=w/2,cy=h/2;st.tx=cx-(cx-st.tx)*n/o;st.ty=cy-(cy-st.ty)*n/o;st.z=z;zr.value=z;draw()}
+  function dist(){var k=Object.keys(pts),a=pts[k[0]],b=pts[k[1]];return Math.hypot(a.x-b.x,a.y-b.y)||1}
+  function up(e){delete pts[e.pointerId]}
+  zr.addEventListener("input",function(){zoom(+this.value)});
+  box.addEventListener("pointerdown",function(e){try{box.setPointerCapture(e.pointerId)}catch(x){}pts[e.pointerId]={x:e.clientX,y:e.clientY};if(Object.keys(pts).length===2){pd=dist();pz=st.z}});
+  box.addEventListener("pointermove",function(e){var p=pts[e.pointerId];if(!p)return;
+    if(Object.keys(pts).length===1){st.tx+=e.clientX-p.x;st.ty+=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;draw()}
+    else{p.x=e.clientX;p.y=e.clientY;zoom(pz*dist()/pd)}});
+  box.addEventListener("pointerup",up);box.addEventListener("pointercancel",up);
+  draw();
+}
 function shrink(file){
   return new Promise(function(res,rej){
     var url=URL.createObjectURL(file),img=new Image();
@@ -705,8 +749,7 @@ function shrink(file){
 $("file").addEventListener("change",async function(){
   var f=this.files&&this.files[0],slot=slotTarget;this.value="";slotTarget=null;
   if(!f||!slot||!ready())return;
-  try{var data=await shrink(f);S.images[slot]=data;render();put("img:"+slot,data)}
-  catch(e){toast("이 사진은 넣지 못했어요. 다른 사진으로 해 보세요.")}
+  cropSheet(f,slot);
 });
 $("imp").addEventListener("change",async function(){
   var f=this.files&&this.files[0];this.value="";if(!f)return;
