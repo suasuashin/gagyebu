@@ -73,15 +73,23 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .sum dt{font-size:12px;color:var(--muted)}
 .sum dd{margin:0;font-size:19px}
 .sum .wide{grid-column:1/-1}
+.mainb{border:0;background:none;padding:0;text-align:left;width:100%;display:flex;flex-direction:column;gap:4px}
+.mainb dt b{font-family:var(--display);font-weight:400;color:var(--ink);font-size:13.5px}
+.mainb .pill{font-size:21px;padding:2px 12px}
+.mainb .bar{height:8px}
+.mainb.over .bar i{background:linear-gradient(90deg,#f3b07a,#e8842b)}
+.tot{font-size:12px;color:var(--muted)}
+.star{font-size:11px;background:var(--berry-soft);border-radius:999px;padding:1px 8px;flex:none}
 .pill{display:inline-block;background:var(--berry-soft);color:color-mix(in srgb,var(--berry) 62%,var(--ink));border-radius:999px;padding:1px 10px}
 .pill.over{background:color-mix(in srgb,#e8842b 22%,var(--mix));color:color-mix(in srgb,#e8842b 70%,var(--ink))}
 </style>
 <section class="panel sum" aria-label="이번 달 요약">
   <button class="slot" data-slot="hero" aria-label="요약 사진 넣기"><span>＋ 사진</span></button>
   <dl>
-    <div><dt>이번 달 지출</dt><dd class="num" id="sSpent">–</dd></div>
+    <div class="wide"><button class="mainb" id="pickMain" aria-label="메인 예산 바꾸기"><dt id="sBudgetLabel">메인 예산</dt><dd class="num"><span class="pill" id="sBudget">–</span></dd><span class="bar"><i id="sBar" style="width:0"></i></span></button></div>
+    <div><dt id="sSpentLabel">지출</dt><dd class="num" id="sSpent">–</dd></div>
     <div><dt>고정비 합계</dt><dd class="num" id="sBills">–</dd></div>
-    <div class="wide"><dt id="sBudgetLabel">예산 합계</dt><dd class="num"><span class="pill" id="sBudget">–</span></dd></div>
+    <div class="wide"><small class="tot" id="sTotal"></small></div>
   </dl>
 </section>
 
@@ -248,6 +256,7 @@ if(darkMQ&&darkMQ.addEventListener)darkMQ.addEventListener("change",function(){a
 function emptyMonth(){return{items:[],bills:{}}}
 /* budgets: 생활비, 내 용돈 등. 예산이 없는 옛 기록은 첫 번째 예산으로 셈 */
 function budList(src){var l=src||S.budgets;return l&&l.length?l:[{id:"living",name:"생활비",amount:S.settings.budget||0}]}
+function mainOf(list){return list.find(function(b){return b.id===S.settings.mainBud})||list[0]}
 function budOf(t,list){var ok=list.some(function(b){return b.id===t.bud});return ok?t.bud:list[0].id}
 
 /* ---------- storage: everything stays in this phone's browser (IndexedDB) ---------- */
@@ -330,16 +339,19 @@ function render(){
   var spent=items.reduce(function(a,t){return a+(t.amt||0)},0);
   var billTotal=0,paid=0;
   v.bills.forEach(function(b){var s=mb[b.id]||{};billTotal+=(s.amt!=null?s.amt:b.amount)||0;if(s.paid)paid++});
-  $("sSpent").textContent=won(spent);$("sBills").textContent=won(billTotal);
-  var bl=v.budgets,bud=bl.reduce(function(a,b){return a+(b.amount||0)},0),sb=$("sBudget");
-  if(bud){var left=bud-spent;sb.textContent=left>=0?won(left)+" 남음":won(-left)+" 초과";sb.classList.toggle("over",left<0);$("sBudgetLabel").textContent="예산 합계 "+won(bud)}
-  else{sb.textContent="예산을 정해 보세요";sb.classList.remove("over");$("sBudgetLabel").textContent="예산 합계"}
+  var bl=v.budgets,bsp={};bl.forEach(function(b){bsp[b.id]=0});items.forEach(function(t){bsp[budOf(t,bl)]+=t.amt||0});
+  var mb0=mainOf(bl),msp=bsp[mb0.id]||0,mamt=mb0.amount||0,sb=$("sBudget");
+  $("sSpent").textContent=won(msp);$("sSpentLabel").textContent=mb0.name+" 지출";$("sBills").textContent=won(billTotal);
+  $("sTotal").textContent=bl.length>1?"전체 지출 "+won(spent)+" · ⭐ 눌러서 메인 바꾸기":"";
+  $("sBudgetLabel").innerHTML="⭐ <b>"+esc(mb0.name)+"</b> "+(mamt?won(mamt)+" 중":"");
+  if(mamt){var left=mamt-msp;sb.textContent=left>=0?won(left)+" 남음":won(-left)+" 초과";sb.classList.toggle("over",left<0);$("sBar").style.width=Math.min(100,Math.round(msp/mamt*100))+"%"}
+  else{sb.textContent="눌러서 예산 정하기";sb.classList.remove("over");$("sBar").style.width="0"}
+  $("pickMain").classList.toggle("over",!!mamt&&msp>mamt);
 
-  var bsp={};bl.forEach(function(b){bsp[b.id]=0});items.forEach(function(t){bsp[budOf(t,bl)]+=t.amt||0});
   $("buds").innerHTML=bl.map(function(b){
     var sp=bsp[b.id]||0,amt=b.amount||0,pct=amt?Math.min(100,Math.round(sp/amt*100)):0,over=amt&&sp>amt;
     return'<article class="panel card bud'+(over?' over':'')+'"><button class="slot" data-slot="bud_'+esc(b.id)+'" aria-label="'+esc(b.name)+' 사진 넣기">'+slotInner("bud_"+b.id)+'</button>'+
-      '<button class="body" data-bud="'+esc(b.id)+'"><span class="nm"><b>'+esc(b.name)+'</b>'+(v.demo?'<span class="tag">예시</span>':'')+'</span>'+
+      '<button class="body" data-bud="'+esc(b.id)+'"><span class="nm"><b>'+esc(b.name)+'</b>'+(b.id===mb0.id&&bl.length>1?'<span class="star">⭐ 메인</span>':'')+(v.demo?'<span class="tag">예시</span>':'')+'</span>'+
       '<span class="amt num">'+won(sp)+' <small>/ '+(amt?won(amt):'목표 없음')+'</small></span>'+
       '<span class="bar"><i style="width:'+pct+'%"></i></span>'+
       '<span class="left">'+(amt?(over?won(sp-amt)+' 초과':won(amt-sp)+' 남음')+' · '+Math.round(sp/amt*100)+'%':'눌러서 목표 정하기')+'</span></button></article>';
@@ -404,12 +416,19 @@ function cardSheet(c){
     '<p class="hint">'+monthNote()+'</p>'+
     acts(!!c),{type:"card",id:c?c.id:null,color:color});
 }
+function mainSheet(){
+  var bl=budList(),m=mainOf(bl).id;
+  openSheet('<h3 id="sheetTitle">⭐ 메인 예산 고르기</h3><p class="hint">고른 예산 기준으로 맨 위에 남은 돈이 보여요.</p>'+
+    '<div class="opts" id="mPick">'+bl.map(function(b){return'<button type="button" data-mpick="'+esc(b.id)+'" class="'+(b.id===m?"on":"")+'">'+esc(b.name)+'</button>'}).join("")+'</div>'+
+    '<div class="acts"><button data-act="cancel">닫기</button><button data-act="budedit">'+esc(mainOf(bl).name)+' 금액 고치기</button></div>',{type:"main",noFocus:true});
+}
 function monthNote(){var p=S.ym.split("-");return +p[1]+"월부터 바뀌어요. 지난 달은 그대로고, 다음 달부터도 이 내용이 이어져요."}
 function budSheet(b){
   var canDel=b&&budList().length>1;
   openSheet('<h3 id="sheetTitle">'+(b?'예산 고치기':'예산 추가')+'</h3>'+
     '<label class="f">이름<input id="uName" maxlength="20" placeholder="예: 내 용돈" value="'+esc(b?b.name:"")+'"></label>'+
     '<label class="f">한 달 목표 금액 (원)<input id="uAmt" inputmode="numeric" placeholder="300000" value="'+esc(b&&b.amount?b.amount:"")+'"></label>'+
+    '<label class="chk"><input type="checkbox" id="uMain"'+(b&&mainOf(budList()).id===b.id?" checked":"")+'>⭐ 맨 위 메인 예산으로 보기</label>'+
     (canDel?'<p class="hint">삭제하면 이 예산으로 적은 기록은 맨 위 예산('+esc(budList()[0].id===b.id?budList()[1].name:budList()[0].name)+')으로 합쳐져요.</p>':'')+
     '<p class="hint">'+monthNote()+'</p>'+
     acts(canDel),{type:"bud",id:b?b.id:null});
@@ -500,6 +519,7 @@ async function sheetAct(act){
     if(act==="pick"){slotTarget=st.slot;closeSheet();$("file").click();return}
     if(act==="clear"){var sl=st.slot;closeSheet();delete S.images[sl];drop("img:"+sl);render();return}
   }
+  if(st.type==="main"&&act==="budedit"){var mb=mainOf(budList());closeSheet();if(ready())budSheet(mb);return}
   if(act==="addcat"){
     var nc=$("gCatNew").value.trim();if(!nc)return toast("분류 이름을 적어 주세요.");
     if(st.cats.indexOf(nc)>-1)return toast("이미 있는 분류예요.");
@@ -528,7 +548,9 @@ async function sheetAct(act){
     if(!un)return toast("예산 이름을 적어 주세요.");
     var nb={id:st.id||nid(),name:un,amount:ua};
     if(st.id)cur=cur.map(function(b){return b.id===nb.id?nb:b});else cur=cur.concat([nb]);
-    S.budgets=cur;closeSheet();started();saveCfg();render();return;
+    var mk=$("uMain").checked,prevMain=mainOf(budList()).id;S.budgets=cur;
+    if(mk)S.settings.mainBud=nb.id;else if(prevMain===nb.id&&cur.length>1)S.settings.mainBud=cur.find(function(b){return b.id!==nb.id}).id;
+    closeSheet();started();saveCfg();put("settings",clone(S.settings));render();return;
   }
   if(st.type==="bill"){
     if(act==="delete"){S.bills=S.bills.filter(function(b){return b.id!==st.id});closeSheet();saveCfg();render();return}
@@ -600,6 +622,7 @@ $("prev").onclick=function(){shift(-1)};$("next").onclick=function(){shift(1)};
 $("openSettings").onclick=settingsSheet;
 $("addCard").onclick=function(){cardSheet(null)};
 $("addBill").onclick=function(){billSheet(null)};
+$("pickMain").onclick=function(e){e.stopPropagation();if(isDemo())return toast("예산을 하나 추가하면 고를 수 있어요.");mainSheet()};
 $("addBud").onclick=function(){if(!ready())return;budSheet(null)};
 $("addTx").onclick=function(){txSheet(null)};
 $("dim").addEventListener("click",function(e){if(e.target===this)closeSheet()});
@@ -611,6 +634,7 @@ $("sheet").addEventListener("click",function(e){
   if(b.dataset.theme){sheetState.theme={id:b.dataset.theme};applyLook(sheetState);$("gTheme").querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)})}
   if(b.dataset.mode){sheetState.mode=b.dataset.mode;applyLook(sheetState);$("gMode").querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)})}
   if(b.dataset.font){sheetState.font=b.dataset.font;applyLook(sheetState);$("gFont").querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)})}
+  if(b.dataset.mpick){if(!ready())return;S.settings.mainBud=b.dataset.mpick;started();put("settings",clone(S.settings));closeSheet();render();toast("메인 예산을 바꿨어요.");return}
   if(b.dataset.delcat!=null){if(sheetState.cats.length<=1)return toast("분류는 하나 이상 있어야 해요.");sheetState.cats.splice(+b.dataset.delcat,1);drawCats();return}
   if(b.dataset.ptype)setPType(b.dataset.ptype);
   if(b.dataset.tbud){sheetState.bud=b.dataset.tbud;$("tBud").querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)})}
