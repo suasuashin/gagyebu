@@ -279,6 +279,11 @@ body{background-image:radial-gradient(color-mix(in srgb,var(--berry) 11%,transpa
 .bill.paid .amt{color:var(--muted);text-decoration:none}
 .grp .tx{border-top:1.5px dashed color-mix(in srgb,var(--edge) 28%,var(--panel));padding:9px 14px}
 .grp-h{grid-template-columns:76px 1fr auto}
+.grp-h.cover{grid-template-columns:1fr auto;padding:12px 14px;min-height:88px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--berry) 7%,var(--panel)) 0 12px,color-mix(in srgb,var(--berry) 13%,var(--panel)) 12px 24px)}
+.grp-h.cover.has{background:linear-gradient(color-mix(in srgb,var(--panel) 58%,transparent),color-mix(in srgb,var(--panel) 58%,transparent)),var(--img) center/cover no-repeat}
+.grp-h.cover .ttl small{color:color-mix(in srgb,var(--ink) 70%,var(--panel))}
+.grp-h .side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.grp-h .pic{border:1.5px dashed color-mix(in srgb,var(--edge) 50%,var(--panel));background:color-mix(in srgb,var(--field) 80%,transparent);border-radius:999px;font-size:11.5px;padding:1px 9px;color:var(--ink)}
 </style>
 <button class="fab" id="addTx">＋ 지출 기록</button>
 <div class="dim" id="dim"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
@@ -456,9 +461,10 @@ function render(){
         '<button class="info" data-bill="'+esc(b.id)+'"><b>'+esc(b.name)+'</b><small>'+(b.day?'매달 '+esc(b.day)+'일':'날짜 없음')+(s.amt!=null?' · 이번 달 금액':'')+'</small></button>'+
         '<span class="amt num">'+won(amt)+'</span></div>';
     });
-    h+='<article class="panel grp"><div class="grp-h"><button class="slot" data-slot="'+esc(sl)+'" aria-label="'+esc(g.name)+' 사진 넣기">'+slotInner(sl)+'</button>'+
+    var gi=S.images[sl],has=gi&&/^data:image\//.test(gi);
+    h+='<article class="panel grp"><div class="grp-h cover'+(has?' has':'')+'"'+(has?' style="--img:url(\''+esc(gi)+'\')"':'')+'>'+
       '<button class="ttl" data-grp="'+esc(g.id)+'"><b>'+esc(g.name)+(v.demo?' <span class="tag">예시</span>':'')+'</b><span class="num">'+won(tot)+'</span><small>'+(bs.length?pd+'/'+bs.length+' 납부':'아직 항목이 없어요')+'</small></button>'+
-      '<button class="add" data-addbill="'+esc(g.id)+'">＋ 항목</button></div>'+rows+'</article>';
+      '<span class="side"><button class="add" data-addbill="'+esc(g.id)+'">＋ 항목</button><button class="pic" data-slot="'+esc(sl)+'">'+(has?'사진 바꾸기':'＋ 배경 사진')+'</button></span></div>'+rows+'</article>';
   });
   $("bills").innerHTML=h;
   $("billCount").textContent=v.bills.length?paid+"/"+v.bills.length+" 납부":"";
